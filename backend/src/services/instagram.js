@@ -7,7 +7,9 @@ const sendTextMessage = async (recipientId, text, accessToken) => {
       return;
     }
 
-    const url = `https://graph.facebook.com/v21.0/me/messages?access_token=${accessToken}`;
+    // Always trim the token to remove any hidden newlines or spaces that cause "Cannot parse access token" errors
+    const cleanToken = accessToken.trim();
+    const url = `https://graph.facebook.com/v21.0/me/messages?access_token=${cleanToken}`;
     
     const payload = {
       recipient: {
