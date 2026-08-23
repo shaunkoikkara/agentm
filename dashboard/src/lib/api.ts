@@ -37,6 +37,7 @@ export const api = {
   updateTenant: (data: any) => fetchApi('/tenants/me', { method: 'PUT', body: JSON.stringify(data) }),
   connectWhatsApp: (data: { accessToken: string }) => fetchApi('/tenants/whatsapp-connect', { method: 'POST', body: JSON.stringify(data) }),
   connectEmbeddedSignup: (data: any) => fetchApi('/tenants/embedded-signup', { method: 'POST', body: JSON.stringify(data) }),
+  connectInstagram: (data: any) => fetchApi('/tenants/connect-instagram', { method: 'POST', body: JSON.stringify(data) }),
   
   getKnowledge: (channel?: string) => fetchApi(`/knowledge${channel ? '?channel=' + channel : ''}`),
   createKnowledge: (data: any) => fetchApi('/knowledge', { method: 'POST', body: JSON.stringify(data) }),

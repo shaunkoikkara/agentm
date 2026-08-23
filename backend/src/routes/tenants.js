@@ -201,4 +201,39 @@ router.post('/embedded-signup', async (req, res) => {
   }
 });
 
+// POST /connect-instagram (Meta Facebook Login Callback for Instagram)
+router.post('/connect-instagram', async (req, res) => {
+  try {
+    const { token } = req.body;
+    
+    if (!token) {
+      return res.status(400).json({ error: 'OAuth short-lived token is required' });
+    }
+
+    console.log("Meta Instagram OAuth Token Received. Exchanging and fetching accounts...");
+    
+    const instagramService = require('../services/instagram');
+    const { instagram_account_id, instagram_access_token } = await instagramService.connectInstagramAccount(token);
+
+    // Save Instagram credentials to database
+    const result = await pool.query(
+      `UPDATE tenants SET 
+        instagram_account_id = $1,
+        instagram_access_token = $2,
+        updated_at = CURRENT_TIMESTAMP
+       WHERE id = $3
+       RETURNING id, business_name, instagram_account_id`,
+      [instagram_account_id, instagram_access_token, req.tenant.id]
+    );
+
+    res.json({
+      message: 'Instagram Professional Account linked successfully!',
+      tenant: result.rows[0]
+    });
+  } catch (error) {
+    console.error('Instagram connect OAuth error:', error);
+    res.status(500).json({ error: error.message || 'Failed to process Instagram Connect OAuth' });
+  }
+});
+
 module.exports = router;

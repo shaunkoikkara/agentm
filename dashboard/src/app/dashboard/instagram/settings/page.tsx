@@ -4,14 +4,23 @@ import { useState, useEffect } from 'react';
 import { api } from '@/lib/api';
 import { Save, Loader2, CheckCircle2, Camera, Sparkles } from 'lucide-react';
 
+declare global {
+  interface Window {
+    fbAsyncInit: () => void;
+    FB: any;
+  }
+}
+
 export default function InstagramSettingsPage() {
   const [tenant, setTenant] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isConnectingMeta, setIsConnectingMeta] = useState(false);
   const [toast, setToast] = useState<{ show: boolean, message: string, type: 'success' | 'error' }>({ show: false, message: '', type: 'success' });
 
   useEffect(() => {
     fetchTenant();
+    loadFacebookSDK();
   }, []);
 
   const fetchTenant = async () => {
@@ -28,6 +37,62 @@ export default function InstagramSettingsPage() {
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ show: true, message, type });
     setTimeout(() => setToast({ show: false, message: '', type: 'success' }), 3000);
+  };
+
+  const loadFacebookSDK = () => {
+    if (document.getElementById('facebook-jssdk')) return;
+
+    window.fbAsyncInit = function () {
+      if (window.FB) {
+        window.FB.init({
+          appId: process.env.NEXT_PUBLIC_FACEBOOK_APP_ID || '28295769726675225',
+          cookie: true,
+          xfbml: true,
+          version: 'v21.0'
+        });
+      }
+    };
+
+    const js = document.createElement('script');
+    js.id = 'facebook-jssdk';
+    js.src = 'https://connect.facebook.net/en_US/sdk.js';
+    document.body.appendChild(js);
+  };
+
+  const launchInstagramOAuth = () => {
+    setIsConnectingMeta(true);
+    
+    if (typeof window !== 'undefined' && window.FB) {
+      window.FB.login((response: any) => {
+        if (response.authResponse) {
+          const token = response.authResponse.accessToken;
+          handleOAuthResponse(token);
+        } else {
+          setIsConnectingMeta(false);
+          showToast('Meta login canceled by user', 'error');
+        }
+      }, {
+        config_id: process.env.NEXT_PUBLIC_FACEBOOK_CONFIG_ID || '1657735718644837',
+        response_type: 'token,granted_scopes',
+        scope: 'instagram_business_basic,instagram_business_manage_messages,instagram_business_manage_comments,pages_show_list,pages_read_engagement,pages_manage_metadata',
+      });
+    } else {
+      setIsConnectingMeta(false);
+      showToast('Facebook SDK not loaded yet. Please refresh the page.', 'error');
+    }
+  };
+
+  const handleOAuthResponse = async (token: string) => {
+    try {
+      showToast('Exchanging token with Meta...');
+      const result = await api.connectInstagram({ token });
+      setTenant(result.tenant || tenant);
+      showToast('Instagram Professional Account connected securely!');
+    } catch (error: any) {
+      showToast(error.message || 'Failed to complete Instagram onboarding', 'error');
+    } finally {
+      setIsConnectingMeta(false);
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -79,10 +144,11 @@ export default function InstagramSettingsPage() {
 
           <button
             type="button"
-            onClick={() => showToast('Connecting Instagram via Facebook OAuth...')}
-            className="bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white px-6 py-3 rounded-xl font-semibold shadow-lg shadow-pink-600/30 flex items-center gap-2 transition-all shrink-0 text-sm"
+            onClick={launchInstagramOAuth}
+            disabled={isConnectingMeta}
+            className="bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white px-6 py-3 rounded-xl font-semibold shadow-lg shadow-pink-600/30 flex items-center gap-2 transition-all shrink-0 text-sm disabled:opacity-50"
           >
-            <Sparkles className="w-4 h-4 text-yellow-300" />
+            {isConnectingMeta ? <Loader2 className="w-4 h-4 animate-spin text-yellow-300" /> : <Sparkles className="w-4 h-4 text-yellow-300" />}
             Connect Instagram DMs
           </button>
         </div>
