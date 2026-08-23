@@ -8,10 +8,18 @@ router.use(authMiddleware);
 // GET /
 router.get('/', async (req, res) => {
   try {
-    const result = await pool.query(
-      'SELECT * FROM knowledge_items WHERE tenant_id = $1 ORDER BY sort_order ASC, created_at DESC',
-      [req.tenant.id]
-    );
+    const { channel } = req.query;
+    let query = 'SELECT * FROM knowledge_items WHERE tenant_id = $1';
+    const params = [req.tenant.id];
+
+    if (channel) {
+      query += ' AND channel = $2';
+      params.push(channel);
+    }
+    
+    query += ' ORDER BY sort_order ASC, created_at DESC';
+
+    const result = await pool.query(query, params);
     res.json(result.rows);
   } catch (error) {
     console.error('Get knowledge items error:', error);
