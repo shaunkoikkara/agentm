@@ -7,9 +7,16 @@ const sendTextMessage = async (recipientId, text, accessToken) => {
       return;
     }
 
-    // Always trim the token to remove any hidden newlines or spaces that cause "Cannot parse access token" errors
+    // Always trim the token to remove any hidden newlines or spaces
     const cleanToken = accessToken.trim();
-    const url = `https://graph.facebook.com/v21.0/me/messages?access_token=${cleanToken}`;
+    
+    // Determine the correct Graph API endpoint based on the token type
+    // Instagram-issued tokens start with 'IG', Facebook-issued Page tokens start with 'EAA'
+    const baseUrl = cleanToken.startsWith('IG') 
+      ? 'https://graph.instagram.com/v21.0' 
+      : 'https://graph.facebook.com/v21.0';
+      
+    const url = `${baseUrl}/me/messages?access_token=${cleanToken}`;
     
     const payload = {
       recipient: {
