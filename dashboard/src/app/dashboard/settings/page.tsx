@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { api } from '@/lib/api';
-import { Save, Loader2, CheckCircle2, ShieldCheck, Smartphone, Zap, Sparkles } from 'lucide-react';
+import { Save, Loader2, CheckCircle2, ShieldCheck, Smartphone, Zap, Sparkles, ShoppingBag, Copy } from 'lucide-react';
 
 declare global {
   interface Window {
@@ -334,6 +334,80 @@ export default function SettingsPage() {
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-slate-900 font-mono text-sm focus:outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 transition-all placeholder:text-slate-400"
                 placeholder="e.g. 109876543210987"
               />
+            </div>
+          </div>
+        </div>
+
+        {/* Shopify Order Notifications */}
+        <div className="glass-card bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm">
+          <div className="flex items-center gap-2 mb-1">
+            <ShoppingBag className="w-5 h-5 text-emerald-600" />
+            <h2 className="text-lg font-bold text-slate-900">Shopify Order Notifications</h2>
+          </div>
+          <p className="text-xs text-slate-500 mb-5">
+            Send automated WhatsApp order confirmations &amp; shipping updates from Shopify webhooks.
+          </p>
+
+          <div className="mb-5 p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Shopify Webhook URL</div>
+              <div className="text-xs font-mono text-slate-800 truncate mt-0.5">
+                https://api.busdesk.in/api/webhooks/shopify
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard.writeText('https://api.busdesk.in/api/webhooks/shopify');
+                showToast('Webhook URL copied!');
+              }}
+              className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-700 transition-colors"
+            >
+              <Copy className="w-3.5 h-3.5" /> Copy
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold uppercase tracking-wider text-slate-600">Shopify Store Domain</label>
+              <input
+                type="text"
+                value={tenant?.shopify_shop_domain || ''}
+                onChange={(e) => setTenant({...tenant, shopify_shop_domain: e.target.value})}
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-slate-900 font-mono text-sm focus:outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 transition-all placeholder:text-slate-400"
+                placeholder="e.g. your-store.myshopify.com"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold uppercase tracking-wider text-slate-600">Webhook Signing Secret</label>
+              <input
+                type="password"
+                value={tenant?.shopify_webhook_secret || ''}
+                onChange={(e) => setTenant({...tenant, shopify_webhook_secret: e.target.value})}
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-slate-900 font-mono text-sm focus:outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 transition-all placeholder:text-slate-400"
+                placeholder="Paste signing secret from Shopify"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold uppercase tracking-wider text-slate-600">Order Created Template</label>
+              <input
+                type="text"
+                value={tenant?.shopify_order_template ?? 'hello_world'}
+                onChange={(e) => setTenant({...tenant, shopify_order_template: e.target.value})}
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-slate-900 font-mono text-sm focus:outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 transition-all placeholder:text-slate-400"
+                placeholder="hello_world or order_confirmation"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold uppercase tracking-wider text-slate-600">Template Language Code</label>
+              <select
+                value={tenant?.shopify_template_lang || 'en_US'}
+                onChange={(e) => setTenant({...tenant, shopify_template_lang: e.target.value})}
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 transition-all"
+              >
+                <option value="en_US">en_US (English US / hello_world)</option>
+                <option value="en">en (English)</option>
+              </select>
             </div>
           </div>
         </div>

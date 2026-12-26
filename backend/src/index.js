@@ -9,12 +9,17 @@ const knowledgeRoutes = require('./routes/knowledge');
 const conversationRoutes = require('./routes/conversations');
 const webhookRoutes = require('./routes/webhook');
 const webhookInstagramRoutes = require('./routes/webhook-instagram');
+const webhookShopifyRoutes = require('./routes/webhook-shopify');
 
 const app = express();
 
 // Middleware
 app.use(cors({ origin: process.env.FRONTEND_URL ? [process.env.FRONTEND_URL, 'http://localhost:3000', 'http://localhost:3001'] : '*' }));
-app.use(express.json());
+app.use(express.json({
+  verify: (req, res, buf) => {
+    req.rawBody = buf;
+  }
+}));
 
 // Request logger
 app.use((req, res, next) => {
@@ -29,6 +34,7 @@ app.use('/api/knowledge', knowledgeRoutes);
 app.use('/api/conversations', conversationRoutes);
 app.use('/api/webhooks/whatsapp', webhookRoutes);
 app.use('/api/webhooks/instagram', webhookInstagramRoutes);
+app.use('/api/webhooks/shopify', webhookShopifyRoutes);
 
 // Privacy Policy (required by Meta)
 app.get('/privacy', (req, res) => {

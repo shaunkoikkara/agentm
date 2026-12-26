@@ -12,7 +12,9 @@ router.get('/me', async (req, res) => {
       `SELECT id, email, client_name, business_name, business_category, business_description, 
        address, phone, website, business_hours, receptionist_name, 
        receptionist_personality, system_prompt, whatsapp_phone_number_id, 
-       waba_id, coexistence_enabled, is_active, created_at, updated_at
+       waba_id, coexistence_enabled, shopify_shop_domain, shopify_webhook_secret,
+       shopify_order_template, shopify_shipped_template, shopify_template_lang,
+       is_active, created_at, updated_at
        FROM tenants WHERE id = $1`,
       [req.tenant.id]
     );
@@ -35,8 +37,13 @@ router.put('/me', async (req, res) => {
       client_name, business_name, business_category, business_description,
       address, phone, website, business_hours, receptionist_name,
       receptionist_personality, system_prompt, whatsapp_phone_number_id,
-      waba_id, coexistence_enabled
+      waba_id, coexistence_enabled, shopify_shop_domain, shopify_webhook_secret,
+      shopify_order_template, shopify_shipped_template, shopify_template_lang
     } = req.body;
+
+    const normalizedShopDomain = shopify_shop_domain
+      ? shopify_shop_domain.replace(/^https?:\/\//i, '').replace(/\/+$/, '').trim().toLowerCase()
+      : null;
 
     const result = await pool.query(
       `UPDATE tenants SET 
@@ -54,18 +61,27 @@ router.put('/me', async (req, res) => {
         whatsapp_phone_number_id = COALESCE($12, whatsapp_phone_number_id),
         waba_id = COALESCE($13, waba_id),
         coexistence_enabled = COALESCE($14, coexistence_enabled),
+        shopify_shop_domain = COALESCE($15, shopify_shop_domain),
+        shopify_webhook_secret = COALESCE($16, shopify_webhook_secret),
+        shopify_order_template = COALESCE($17, shopify_order_template),
+        shopify_shipped_template = COALESCE($18, shopify_shipped_template),
+        shopify_template_lang = COALESCE($19, shopify_template_lang),
         updated_at = CURRENT_TIMESTAMP
-       WHERE id = $15
+       WHERE id = $20
        RETURNING id, email, client_name, business_name, business_category, business_description, 
        address, phone, website, business_hours, receptionist_name, 
        receptionist_personality, system_prompt, whatsapp_phone_number_id, 
-       waba_id, coexistence_enabled, is_active, created_at, updated_at`,
+       waba_id, coexistence_enabled, shopify_shop_domain, shopify_webhook_secret,
+       shopify_order_template, shopify_shipped_template, shopify_template_lang,
+       is_active, created_at, updated_at`,
       [
         client_name, business_name, business_category, business_description, address, phone, 
         website, business_hours ? JSON.stringify(business_hours) : null, 
         receptionist_name, receptionist_personality, 
         system_prompt, whatsapp_phone_number_id, waba_id,
         coexistence_enabled,
+        normalizedShopDomain, shopify_webhook_secret,
+        shopify_order_template, shopify_shipped_template, shopify_template_lang,
         req.tenant.id
       ]
     );

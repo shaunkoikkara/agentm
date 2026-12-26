@@ -40,6 +40,60 @@ const sendTextMessage = async (phoneNumberId, to, text, accessTokenParam = null)
   }
 };
 
+const sendTemplateMessage = async (
+  phoneNumberId,
+  to,
+  templateName,
+  languageCode = 'en_US',
+  components = [],
+  accessTokenParam = null
+) => {
+  try {
+    const url = `https://graph.facebook.com/v21.0/${phoneNumberId}/messages`;
+    const accessToken = accessTokenParam || process.env.META_PERMANENT_SYSTEM_TOKEN;
+
+    if (!accessToken) {
+      throw new Error('Meta access token is not configured.');
+    }
+
+    const template = {
+      name: templateName,
+      language: { code: languageCode }
+    };
+
+    if (Array.isArray(components) && components.length > 0) {
+      template.components = components;
+    }
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${accessToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        to,
+        type: 'template',
+        template
+      })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      console.error('WhatsApp Template API Error:', JSON.stringify(data));
+      throw new Error(`WhatsApp API error: ${data.error?.message || 'Unknown error'}`);
+    }
+
+    console.log('✅ Meta API Accepted Template Message:', JSON.stringify(data));
+    return data;
+  } catch (error) {
+    console.error('Failed to send WhatsApp template message:', error);
+    throw error;
+  }
+};
+
 const downloadMedia = async (mediaId) => {
   try {
     const accessToken = process.env.META_PERMANENT_SYSTEM_TOKEN;
@@ -85,6 +139,7 @@ const verifyWebhook = (mode, token, challenge) => {
 
 module.exports = {
   sendTextMessage,
+  sendTemplateMessage,
   downloadMedia,
   verifyWebhook
 };
