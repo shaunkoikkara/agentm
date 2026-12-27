@@ -58,62 +58,57 @@ const verifyWebhook = (mode, token, challenge) => {
   return null;
 };
 
-// Process Facebook Login OAuth Token to fetch Instagram Account
-const connectInstagramAccount = async (shortLivedToken) => {
-  const appId = process.env.FACEBOOK_APP_ID;
-  const appSecret = process.env.FACEBOOK_APP_SECRET;
+// Process Instagram Login OAuth Code to fetch Instagram Business Account & long-lived token
+const connectInstagramAccount = async (code, redirectUri) => {
+  const appId = process.env.INSTAGRAM_APP_ID || process.env.FACEBOOK_APP_ID;
+  const appSecret = process.env.INSTAGRAM_APP_SECRET || process.env.FACEBOOK_APP_SECRET;
 
   if (!appId || !appSecret) {
-    throw new Error('FACEBOOK_APP_ID and FACEBOOK_APP_SECRET must be configured in the backend .env file to process OAuth');
+    throw new Error('INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET must be configured in the backend environment');
   }
 
-  // 1. Exchange short-lived token for long-lived token
-  const tokenUrl = `https://graph.facebook.com/v21.0/oauth/access_token?grant_type=fb_exchange_token&client_id=${appId}&client_secret=${appSecret}&fb_exchange_token=${shortLivedToken}`;
-  const tokenRes = await fetch(tokenUrl);
+  // 1. Exchange authorization code for short-lived Instagram User Access Token
+  const form = new URLSearchParams({
+    client_id: appId,
+    client_secret: appSecret,
+    grant_type: 'authorization_code',
+    redirect_uri: redirectUri,
+    code
+  });
+
+  const tokenRes = await fetch('https://api.instagram.com/oauth/access_token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form.toString()
+  });
   const tokenData = await tokenRes.json();
-  
-  if (tokenData.error) {
-    console.error('[IG OAuth] Error fetching long-lived token:', tokenData.error);
-    throw new Error('Failed to exchange Facebook token. Please check App ID and Secret.');
-  }
-  
-  const longLivedToken = tokenData.access_token;
 
-  // 2. Fetch all Pages connected to this user
-  const pagesUrl = `https://graph.facebook.com/v21.0/me/accounts?access_token=${longLivedToken}`;
-  const pagesRes = await fetch(pagesUrl);
-  const pagesData = await pagesRes.json();
-  
-  if (pagesData.error || !pagesData.data || pagesData.data.length === 0) {
-    console.error('[IG OAuth] Error fetching Facebook Pages:', pagesData.error || 'No pages found');
-    throw new Error('No Facebook Pages found. You must have a Facebook Page linked to your Instagram Business account.');
+  if (!tokenRes.ok || tokenData.error_message || !tokenData.access_token) {
+    console.error('[IG OAuth] Short-lived token error:', tokenData);
+    throw new Error(tokenData.error_message || 'Failed to exchange Instagram authorization code');
   }
 
-  // 3. Find the first page with an attached Instagram Business Account
-  let instagramAccountId = null;
-  let pageAccessToken = null;
+  // 2. Exchange short-lived token for 60-day long-lived token
+  const llUrl = `https://graph.instagram.com/access_token?grant_type=ig_exchange_token&client_secret=${encodeURIComponent(appSecret)}&access_token=${encodeURIComponent(tokenData.access_token)}`;
+  const llRes = await fetch(llUrl);
+  const llData = await llRes.json();
 
-  for (const page of pagesData.data) {
-    const pageId = page.id;
-    // Request instagram_business_account using the Page's specific access token
-    const igUrl = `https://graph.facebook.com/v21.0/${pageId}?fields=instagram_business_account&access_token=${page.access_token}`;
-    const igRes = await fetch(igUrl);
-    const igData = await igRes.json();
-    
-    if (igData.instagram_business_account) {
-      instagramAccountId = igData.instagram_business_account.id;
-      pageAccessToken = page.access_token; // The Page Access Token is used to send IG messages
-      break;
-    }
-  }
+  const finalToken = llData.access_token || tokenData.access_token;
 
-  if (!instagramAccountId || !pageAccessToken) {
-    throw new Error('No Instagram Professional Account found. Please make sure your Instagram account is converted to Professional and connected to your Facebook Page.');
+  // 3. Fetch Instagram Professional Account ID & username
+  const meUrl = `https://graph.instagram.com/v21.0/me?fields=user_id,username,name&access_token=${encodeURIComponent(finalToken)}`;
+  const meRes = await fetch(meUrl);
+  const meData = await meRes.json();
+
+  const instagramAccountId = String(meData.user_id || meData.id || tokenData.user_id || '');
+  if (!instagramAccountId) {
+    throw new Error('Could not determine Instagram Account ID from Meta');
   }
 
   return {
     instagram_account_id: instagramAccountId,
-    instagram_access_token: pageAccessToken
+    instagram_access_token: finalToken,
+    instagram_business_name: meData.username ? `@${meData.username}` : null
   };
 };
 

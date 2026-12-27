@@ -3,6 +3,7 @@ const router = express.Router();
 const pool = require('../config/database');
 const authMiddleware = require('../middleware/auth');
 const whatsappService = require('../services/whatsapp');
+const instagramService = require('../services/instagram');
 
 router.use(authMiddleware);
 
@@ -150,7 +151,8 @@ router.post('/:id/messages', async (req, res) => {
     
     // Get conversation and tenant details
     const convResult = await pool.query(
-      `SELECT c.*, ct.whatsapp_number, t.whatsapp_phone_number_id 
+      `SELECT c.*, ct.whatsapp_number, ct.instagram_id,
+              t.whatsapp_phone_number_id, t.system_user_token, t.instagram_access_token
        FROM conversations c
        JOIN contacts ct ON c.contact_id = ct.id
        JOIN tenants t ON c.tenant_id = t.id
@@ -163,17 +165,27 @@ router.post('/:id/messages', async (req, res) => {
     }
     
     const conv = convResult.rows[0];
-    
-    if (!conv.whatsapp_phone_number_id) {
-      return res.status(400).json({ error: 'WhatsApp is not configured for this tenant' });
+
+    if (conv.channel === 'instagram' || (!conv.whatsapp_number && conv.instagram_id)) {
+      if (!conv.instagram_access_token || !conv.instagram_id) {
+        return res.status(400).json({ error: 'Instagram is not configured for this conversation' });
+      }
+      await instagramService.sendTextMessage(
+        conv.instagram_id,
+        content,
+        conv.instagram_access_token
+      );
+    } else {
+      if (!conv.whatsapp_phone_number_id) {
+        return res.status(400).json({ error: 'WhatsApp is not configured for this tenant' });
+      }
+      await whatsappService.sendTextMessage(
+        conv.whatsapp_phone_number_id,
+        conv.whatsapp_number,
+        content,
+        conv.system_user_token
+      );
     }
-    
-    // Send via WhatsApp
-    await whatsappService.sendTextMessage(
-      conv.whatsapp_phone_number_id,
-      conv.whatsapp_number,
-      content
-    );
     
     // Save outbound message
     const msgResult = await pool.query(

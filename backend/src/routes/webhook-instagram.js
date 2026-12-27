@@ -103,7 +103,7 @@ router.post('/', async (req, res) => {
       );
     } else {
       const newConv = await pool.query(
-        'INSERT INTO conversations (tenant_id, contact_id, message_count) VALUES ($1, $2, 1) RETURNING id',
+        "INSERT INTO conversations (tenant_id, contact_id, message_count, channel) VALUES ($1, $2, 1, 'instagram') RETURNING id",
         [tenant.id, contactId]
       );
       conversationId = newConv.rows[0].id;

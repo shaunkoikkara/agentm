@@ -12,7 +12,10 @@ router.get('/me', async (req, res) => {
       `SELECT id, email, client_name, business_name, business_category, business_description, 
        address, phone, website, business_hours, receptionist_name, 
        receptionist_personality, system_prompt, whatsapp_phone_number_id, 
-       waba_id, coexistence_enabled, shopify_shop_domain, shopify_webhook_secret,
+       waba_id, coexistence_enabled,
+       instagram_account_id, instagram_business_name, instagram_receptionist_name,
+       instagram_personality, instagram_system_prompt,
+       shopify_shop_domain, shopify_webhook_secret,
        shopify_order_template, shopify_shipped_template, shopify_template_lang,
        is_active, created_at, updated_at
        FROM tenants WHERE id = $1`,
@@ -37,7 +40,10 @@ router.put('/me', async (req, res) => {
       client_name, business_name, business_category, business_description,
       address, phone, website, business_hours, receptionist_name,
       receptionist_personality, system_prompt, whatsapp_phone_number_id,
-      waba_id, coexistence_enabled, shopify_shop_domain, shopify_webhook_secret,
+      waba_id, coexistence_enabled,
+      instagram_account_id, instagram_access_token, instagram_business_name,
+      instagram_receptionist_name, instagram_personality, instagram_system_prompt,
+      shopify_shop_domain, shopify_webhook_secret,
       shopify_order_template, shopify_shipped_template, shopify_template_lang
     } = req.body;
 
@@ -66,12 +72,21 @@ router.put('/me', async (req, res) => {
         shopify_order_template = COALESCE($17, shopify_order_template),
         shopify_shipped_template = COALESCE($18, shopify_shipped_template),
         shopify_template_lang = COALESCE($19, shopify_template_lang),
+        instagram_account_id = COALESCE($20, instagram_account_id),
+        instagram_access_token = COALESCE($21, instagram_access_token),
+        instagram_business_name = COALESCE($22, instagram_business_name),
+        instagram_receptionist_name = COALESCE($23, instagram_receptionist_name),
+        instagram_personality = COALESCE($24, instagram_personality),
+        instagram_system_prompt = COALESCE($25, instagram_system_prompt),
         updated_at = CURRENT_TIMESTAMP
-       WHERE id = $20
+       WHERE id = $26
        RETURNING id, email, client_name, business_name, business_category, business_description, 
        address, phone, website, business_hours, receptionist_name, 
        receptionist_personality, system_prompt, whatsapp_phone_number_id, 
-       waba_id, coexistence_enabled, shopify_shop_domain, shopify_webhook_secret,
+       waba_id, coexistence_enabled,
+       instagram_account_id, instagram_business_name, instagram_receptionist_name,
+       instagram_personality, instagram_system_prompt,
+       shopify_shop_domain, shopify_webhook_secret,
        shopify_order_template, shopify_shipped_template, shopify_template_lang,
        is_active, created_at, updated_at`,
       [
@@ -82,6 +97,8 @@ router.put('/me', async (req, res) => {
         coexistence_enabled,
         normalizedShopDomain, shopify_webhook_secret,
         shopify_order_template, shopify_shipped_template, shopify_template_lang,
+        instagram_account_id || null, instagram_access_token || null, instagram_business_name || null,
+        instagram_receptionist_name || null, instagram_personality || null, instagram_system_prompt || null,
         req.tenant.id
       ]
     );
@@ -217,29 +234,30 @@ router.post('/embedded-signup', async (req, res) => {
   }
 });
 
-// POST /connect-instagram (Meta Facebook Login Callback for Instagram)
+// POST /connect-instagram (Instagram Login OAuth Callback)
 router.post('/connect-instagram', async (req, res) => {
   try {
-    const { token } = req.body;
-    
-    if (!token) {
-      return res.status(400).json({ error: 'OAuth short-lived token is required' });
+    const { code, redirectUri } = req.body;
+
+    if (!code || !redirectUri) {
+      return res.status(400).json({ error: 'Instagram authorization code and redirectUri are required' });
     }
 
-    console.log("Meta Instagram OAuth Token Received. Exchanging and fetching accounts...");
-    
-    const instagramService = require('../services/instagram');
-    const { instagram_account_id, instagram_access_token } = await instagramService.connectInstagramAccount(token);
+    console.log('Instagram OAuth Code Received. Exchanging for long-lived token...');
 
-    // Save Instagram credentials to database
+    const instagramService = require('../services/instagram');
+    const { instagram_account_id, instagram_access_token, instagram_business_name } =
+      await instagramService.connectInstagramAccount(code, redirectUri);
+
     const result = await pool.query(
       `UPDATE tenants SET 
         instagram_account_id = $1,
         instagram_access_token = $2,
+        instagram_business_name = COALESCE($3, instagram_business_name),
         updated_at = CURRENT_TIMESTAMP
-       WHERE id = $3
-       RETURNING id, business_name, instagram_account_id`,
-      [instagram_account_id, instagram_access_token, req.tenant.id]
+       WHERE id = $4
+       RETURNING id, business_name, instagram_account_id, instagram_business_name`,
+      [instagram_account_id, instagram_access_token, instagram_business_name, req.tenant.id]
     );
 
     res.json({

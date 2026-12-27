@@ -20,7 +20,16 @@ export default function InstagramSettingsPage() {
 
   useEffect(() => {
     fetchTenant();
-    loadFacebookSDK();
+
+    // Handle Instagram Login OAuth redirect callback (?code=...)
+    const params = new URLSearchParams(window.location.search);
+    const rawCode = params.get('code');
+    if (rawCode) {
+      const cleanCode = rawCode.replace(/#_$/, '');
+      const redirectUri = `${window.location.origin}/dashboard/instagram/settings`;
+      window.history.replaceState({}, '', '/dashboard/instagram/settings');
+      handleOAuthCode(cleanCode, redirectUri);
+    }
   }, []);
 
   const fetchTenant = async () => {
@@ -39,54 +48,26 @@ export default function InstagramSettingsPage() {
     setTimeout(() => setToast({ show: false, message: '', type: 'success' }), 3000);
   };
 
-  const loadFacebookSDK = () => {
-    if (document.getElementById('facebook-jssdk')) return;
-
-    window.fbAsyncInit = function () {
-      if (window.FB) {
-        window.FB.init({
-          appId: process.env.NEXT_PUBLIC_FACEBOOK_APP_ID || '28295769726675225',
-          cookie: true,
-          xfbml: true,
-          version: 'v21.0'
-        });
-      }
-    };
-
-    const js = document.createElement('script');
-    js.id = 'facebook-jssdk';
-    js.src = 'https://connect.facebook.net/en_US/sdk.js';
-    document.body.appendChild(js);
-  };
-
   const launchInstagramOAuth = () => {
-    setIsConnectingMeta(true);
-    
-    if (typeof window !== 'undefined' && window.FB) {
-      window.FB.login((response: any) => {
-        if (response.authResponse) {
-          const token = response.authResponse.accessToken;
-          handleOAuthResponse(token);
-        } else {
-          setIsConnectingMeta(false);
-          showToast('Meta login canceled by user', 'error');
-        }
-      }, {
-        config_id: process.env.NEXT_PUBLIC_FACEBOOK_CONFIG_ID || '1657735718644837',
-        response_type: 'token,granted_scopes',
-        scope: 'instagram_business_basic,instagram_business_manage_messages,instagram_business_manage_comments,pages_show_list,pages_read_engagement,pages_manage_metadata',
-      });
-    } else {
-      setIsConnectingMeta(false);
-      showToast('Facebook SDK not loaded yet. Please refresh the page.', 'error');
+    const igAppId = process.env.NEXT_PUBLIC_INSTAGRAM_APP_ID;
+    if (!igAppId) {
+      showToast('NEXT_PUBLIC_INSTAGRAM_APP_ID is not configured in Vercel', 'error');
+      return;
     }
+
+    setIsConnectingMeta(true);
+    const redirectUri = `${window.location.origin}/dashboard/instagram/settings`;
+    const scopes = 'instagram_business_basic,instagram_business_manage_messages';
+    const authUrl = `https://www.instagram.com/oauth/authorize?enable_fb_login=0&force_authentication=1&client_id=${encodeURIComponent(igAppId)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=${encodeURIComponent(scopes)}`;
+    window.location.href = authUrl;
   };
 
-  const handleOAuthResponse = async (token: string) => {
+  const handleOAuthCode = async (code: string, redirectUri: string) => {
+    setIsConnectingMeta(true);
     try {
-      showToast('Exchanging token with Meta...');
-      const result = await api.connectInstagram({ token });
-      setTenant(result.tenant || tenant);
+      showToast('Connecting Instagram account...');
+      const result = await api.connectInstagram({ code, redirectUri });
+      setTenant((prev: any) => ({ ...prev, ...(result.tenant || {}) }));
       showToast('Instagram Professional Account connected securely!');
     } catch (error: any) {
       showToast(error.message || 'Failed to complete Instagram onboarding', 'error');
