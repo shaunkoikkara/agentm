@@ -27,48 +27,80 @@ Instructions:
 
     systemPrompt += `\n\n${knowledgeText}`;
 
-    // Build conversation contents for Gemini
-    // Gemini uses a different format than OpenAI
+    // Build conversation contents for Gemini (must alternate user/model and not duplicate latest message)
     const contents = [];
 
-    // Add conversation history
     conversationHistory.forEach(msg => {
-      contents.push({
-        role: msg.direction === 'inbound' ? 'user' : 'model',
-        parts: [{ text: msg.content }]
-      });
+      const role = msg.direction === 'inbound' ? 'user' : 'model';
+      const text = (msg.content || '').trim();
+      if (!text) return;
+
+      const last = contents[contents.length - 1];
+      if (last && last.role === role) {
+        last.parts[0].text += `\n${text}`;
+      } else {
+        contents.push({ role, parts: [{ text }] });
+      }
     });
 
-    // Add current user message
-    contents.push({
-      role: 'user',
-      parts: [{ text: customerMessage }]
-    });
-
-    const response = await fetch(GEMINI_API_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-goog-api-key': GEMINI_API_KEY
-      },
-      body: JSON.stringify({
-        system_instruction: {
-          parts: [{ text: systemPrompt }]
-        },
-        contents: contents,
-        generationConfig: {
-          temperature: 0.7,
-          maxOutputTokens: 1000
-        }
-      })
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      console.error('Gemini API Error:', JSON.stringify(data));
-      throw new Error(data.error?.message || 'Gemini API error');
+    // Ensure conversation starts with a user turn for Gemini
+    while (contents.length > 0 && contents[0].role !== 'user') {
+      contents.shift();
     }
+
+    // Add current user message only if it's not already the last message in history
+    const trimmedCustomerMsg = (customerMessage || '').trim();
+    const lastEntry = contents[contents.length - 1];
+    if (!lastEntry || lastEntry.role !== 'user') {
+      contents.push({
+        role: 'user',
+        parts: [{ text: trimmedCustomerMsg }]
+      });
+    } else if (lastEntry.parts[0].text !== trimmedCustomerMsg && !lastEntry.parts[0].text.endsWith(trimmedCustomerMsg)) {
+      lastEntry.parts[0].text += `\n${trimmedCustomerMsg}`;
+    }
+
+    const requestBody = JSON.stringify({
+      system_instruction: {
+        parts: [{ text: systemPrompt }]
+      },
+      contents,
+      generationConfig: {
+        temperature: 0.7,
+        maxOutputTokens: 2048
+      }
+    });
+
+    let data;
+    let lastError;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const response = await fetch(GEMINI_API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-goog-api-key': GEMINI_API_KEY
+        },
+        body: requestBody
+      });
+
+      data = await response.json();
+
+      if (response.ok) {
+        lastError = null;
+        break;
+      }
+
+      console.error(`Gemini API Error (attempt ${attempt}):`, JSON.stringify(data));
+      lastError = new Error(data.error?.message || 'Gemini API error');
+
+      if ((response.status === 429 || response.status >= 500) && attempt < 2) {
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        continue;
+      }
+      throw lastError;
+    }
+
+    if (lastError) throw lastError;
 
     const replyText = data.candidates?.[0]?.content?.parts?.[0]?.text;
 
